@@ -1,0 +1,296 @@
+import turtle
+import random
+from collections import deque
+import time
+
+class PacmanGame:
+    def __init__(self):
+        # Set up the screen
+        self.screen = turtle.Screen()
+        self.screen.title("Smart Pacman Game")
+        self.screen.bgcolor("black")
+        self.screen.setup(800, 600)
+        self.screen.tracer(0)
+        
+        # Game variables
+        self.cell_size = 20
+        self.maze_width = 25
+        self.maze_height = 21
+        self.score = 0
+        self.game_over = False
+        
+        # Create maze layout (1 = wall, 0 = path, 2 = pellet)
+        self.maze = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,2,2,2,2,2,2,2,2,2,2,2,1,2,2,2,2,2,2,2,2,2,2,2,1],
+            [1,2,1,1,1,2,1,1,1,1,1,2,1,2,1,1,1,1,1,2,1,1,1,2,1],
+            [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+            [1,2,1,1,1,2,1,2,1,1,1,1,1,1,1,1,1,2,1,2,1,1,1,2,1],
+            [1,2,2,2,2,2,1,2,2,2,2,2,1,2,2,2,2,2,1,2,2,2,2,2,1],
+            [1,1,1,1,1,2,1,1,1,1,1,0,1,0,1,1,1,1,1,2,1,1,1,1,1],
+            [0,0,0,0,1,2,1,0,0,0,0,0,0,0,0,0,0,0,1,2,1,0,0,0,0],
+            [1,1,1,1,1,2,1,0,1,1,0,0,0,0,0,1,1,0,1,2,1,1,1,1,1],
+            [0,0,0,0,0,2,0,0,1,0,0,0,0,0,0,0,1,0,0,2,0,0,0,0,0],
+            [1,1,1,1,1,2,1,0,1,0,0,0,0,0,0,0,1,0,1,2,1,1,1,1,1],
+            [0,0,0,0,1,2,1,0,1,1,1,1,1,1,1,1,1,0,1,2,1,0,0,0,0],
+            [1,1,1,1,1,2,1,0,0,0,0,0,0,0,0,0,0,0,1,2,1,1,1,1,1],
+            [1,2,2,2,2,2,2,2,2,2,2,2,1,2,2,2,2,2,2,2,2,2,2,2,1],
+            [1,2,1,1,1,2,1,1,1,1,1,2,1,2,1,1,1,1,1,2,1,1,1,2,1],
+            [1,2,2,2,1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1,2,2,2,1],
+            [1,1,1,2,1,2,1,2,1,1,1,1,1,1,1,1,1,2,1,2,1,2,1,1,1],
+            [1,2,2,2,2,2,1,2,2,2,2,2,1,2,2,2,2,2,1,2,2,2,2,2,1],
+            [1,2,1,1,1,1,1,1,1,1,1,2,1,2,1,1,1,1,1,1,1,1,1,2,1],
+            [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ]
+        
+        # Initialize game objects
+        self.pacman = None
+        self.ghost = None
+        self.walls = []
+        self.pellets = []
+        self.score_display = None
+        
+        self.setup_game()
+        
+    def setup_game(self):
+        """Initialize all game objects"""
+        # Create Pacman
+        self.pacman = turtle.Turtle()
+        self.pacman.shape("circle")
+        self.pacman.color("yellow")
+        self.pacman.penup()
+        self.pacman.speed(0)
+        self.pacman.goto(-240, 180)  # Starting position
+        
+        # Create Ghost
+        self.ghost = SmartGhost(self)
+        
+        # Create walls and pellets
+        self.create_maze()
+        
+        # Create score display
+        self.score_display = turtle.Turtle()
+        self.score_display.color("white")
+        self.score_display.penup()
+        self.score_display.hideturtle()
+        self.score_display.goto(-390, 250)
+        self.update_score()
+        
+        # Set up keyboard controls
+        self.screen.listen()
+        self.screen.onkey(lambda: self.move_pacman(0, 20), "Up")
+        self.screen.onkey(lambda: self.move_pacman(0, -20), "Down")
+        self.screen.onkey(lambda: self.move_pacman(-20, 0), "Left")
+        self.screen.onkey(lambda: self.move_pacman(20, 0), "Right")
+        
+        # Start game loop
+        self.game_loop()
+        
+    def create_maze(self):
+        """Create walls and pellets based on maze layout"""
+        for row in range(len(self.maze)):
+            for col in range(len(self.maze[row])):
+                x = -250 + (col * self.cell_size)
+                y = 200 - (row * self.cell_size)
+                
+                if self.maze[row][col] == 1:  # Wall
+                    wall = turtle.Turtle()
+                    wall.shape("square")
+                    wall.color("blue")
+                    wall.penup()
+                    wall.goto(x, y)
+                    self.walls.append(wall)
+                    
+                elif self.maze[row][col] == 2:  # Pellet
+                    pellet = turtle.Turtle()
+                    pellet.shape("circle")
+                    pellet.color("white")
+                    pellet.penup()
+                    pellet.shapesize(0.2, 0.2)
+                    pellet.goto(x, y)
+                    self.pellets.append(pellet)
+    
+    def get_maze_coords(self, x, y):
+        """Convert screen coordinates to maze coordinates"""
+        col = int((x + 250) // self.cell_size)
+        row = int((200 - y) // self.cell_size)
+        return row, col
+    
+    def get_screen_coords(self, row, col):
+        """Convert maze coordinates to screen coordinates"""
+        x = -250 + (col * self.cell_size)
+        y = 200 - (row * self.cell_size)
+        return x, y
+    
+    def is_valid_move(self, x, y):
+        """Check if a move to position (x,y) is valid"""
+        row, col = self.get_maze_coords(x, y)
+        if 0 <= row < len(self.maze) and 0 <= col < len(self.maze[0]):
+            return self.maze[row][col] != 1
+        return False
+    
+    def move_pacman(self, dx, dy):
+        """Move Pacman if the move is valid"""
+        if self.game_over:
+            return
+            
+        new_x = self.pacman.xcor() + dx
+        new_y = self.pacman.ycor() + dy
+        
+        if self.is_valid_move(new_x, new_y):
+            self.pacman.goto(new_x, new_y)
+            self.check_pellet_collision()
+            self.check_ghost_collision()
+    
+    def check_pellet_collision(self):
+        """Check if Pacman collides with a pellet"""
+        for pellet in self.pellets[:]:
+            if self.pacman.distance(pellet) < 15:
+                pellet.hideturtle()
+                self.pellets.remove(pellet)
+                self.score += 10
+                self.update_score()
+                
+                if not self.pellets:
+                    self.win_game()
+    
+    def check_ghost_collision(self):
+        """Check if Pacman collides with ghost"""
+        if self.pacman.distance(self.ghost.turtle) < 20:
+            self.game_over = True
+            self.show_game_over()
+    
+    def update_score(self):
+        """Update score display"""
+        self.score_display.clear()
+        self.score_display.write(f"Score: {self.score}", font=("Arial", 16, "normal"))
+    
+    def show_game_over(self):
+        """Display game over message"""
+        game_over_turtle = turtle.Turtle()
+        game_over_turtle.color("red")
+        game_over_turtle.penup()
+        game_over_turtle.hideturtle()
+        game_over_turtle.goto(0, 0)
+        game_over_turtle.write("GAME OVER!", align="center", font=("Arial", 24, "bold"))
+    
+    def win_game(self):
+        """Display win message"""
+        win_turtle = turtle.Turtle()
+        win_turtle.color("green")
+        win_turtle.penup()
+        win_turtle.hideturtle()
+        win_turtle.goto(0, 0)
+        win_turtle.write("YOU WIN!", align="center", font=("Arial", 24, "bold"))
+        self.game_over = True
+    
+    def game_loop(self):
+        """Main game loop"""
+        if not self.game_over:
+            self.screen.update()
+            self.ghost.move()
+            self.screen.ontimer(self.game_loop, 100)  # Update every 100ms
+
+class SmartGhost:
+    def __init__(self, game):
+        self.game = game
+        self.turtle = turtle.Turtle()
+        self.turtle.shape("circle")
+        self.turtle.color("red")
+        self.turtle.penup()
+        self.turtle.speed(0)
+        # Starting position will be set by the game class
+        
+        self.path = []
+        self.target_update_counter = 0
+        
+    def get_neighbors(self, row, col):
+        """Get valid neighboring positions"""
+        neighbors = []
+        directions = [(0, 1), (1, 0), (0, -1), (-1, 0)]  # right, down, left, up
+        
+        for dr, dc in directions:
+            new_row, new_col = row + dr, col + dc
+            if (0 <= new_row < len(self.game.maze) and 
+                0 <= new_col < len(self.game.maze[0]) and
+                self.game.maze[new_row][new_col] != 1):
+                neighbors.append((new_row, new_col))
+        
+        return neighbors
+    
+    def find_path_to_pacman(self):
+        """Use BFS to find shortest path to Pacman"""
+        # Get current positions
+        ghost_row, ghost_col = self.game.get_maze_coords(
+            self.turtle.xcor(), self.turtle.ycor())
+        pacman_row, pacman_col = self.game.get_maze_coords(
+            self.game.pacman.xcor(), self.game.pacman.ycor())
+        
+        # BFS to find shortest path
+        queue = deque([(ghost_row, ghost_col, [])])
+        visited = set()
+        visited.add((ghost_row, ghost_col))
+        
+        while queue:
+            row, col, path = queue.popleft()
+            
+            if (row, col) == (pacman_row, pacman_col):
+                return path
+            
+            for next_row, next_col in self.get_neighbors(row, col):
+                if (next_row, next_col) not in visited:
+                    visited.add((next_row, next_col))
+                    new_path = path + [(next_row, next_col)]
+                    queue.append((next_row, next_col, new_path))
+        
+        return []  # No path found
+    
+    def move(self):
+        """Move ghost towards Pacman using intelligent pathfinding"""
+        # Update path every few moves or if no path exists
+        self.target_update_counter += 1
+        if self.target_update_counter >= 3 or not self.path:
+            self.path = self.find_path_to_pacman()
+            self.target_update_counter = 0
+        
+        # Move along the path
+        if self.path:
+            next_row, next_col = self.path.pop(0)
+            next_x, next_y = self.game.get_screen_coords(next_row, next_col)
+            
+            # Smooth movement towards target
+            current_x = self.turtle.xcor()
+            current_y = self.turtle.ycor()
+            
+            # Move step by step towards target
+            if abs(next_x - current_x) > 2:
+                if next_x > current_x:
+                    self.turtle.goto(current_x + 4, current_y)
+                else:
+                    self.turtle.goto(current_x - 4, current_y)
+            elif abs(next_y - current_y) > 2:
+                if next_y > current_y:
+                    self.turtle.goto(current_x, current_y + 4)
+                else:
+                    self.turtle.goto(current_x, current_y - 4)
+            else:
+                self.turtle.goto(next_x, next_y)
+        else:
+            # If no path, make a random valid move
+            current_row, current_col = self.game.get_maze_coords(
+                self.turtle.xcor(), self.turtle.ycor())
+            neighbors = self.get_neighbors(current_row, current_col)
+            
+            if neighbors:
+                next_row, next_col = random.choice(neighbors)
+                next_x, next_y = self.game.get_screen_coords(next_row, next_col)
+                self.turtle.goto(next_x, next_y)
+
+def main():
+    """Start the Pacman game"""
+    game = PacmanGame()
+    game.screen.mainloop()
+
+if __name__ == "__main__":
+    main()
